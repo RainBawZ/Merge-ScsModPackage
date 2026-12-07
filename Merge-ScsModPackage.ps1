@@ -244,6 +244,7 @@ Trap {
         Write-Log $Ex.Message -Level 'ERROR'
         $Ex = $Ex.InnerException
     }
+    If ([Environment]::UserInteractive) {Try {[Void][Console]::ReadKey($True)} Catch {}}
     Break
 }
 
@@ -258,20 +259,29 @@ Trap {
 
 If (-Not $MergeSettings.Exists) {
     [String]$SettingsContent = @(
-        '; Remove ";" to enable merge order once configured (required)'
-        '; [MergeOrder]'
-        '; 1=path/to/directory'
-        '; 2=./relative/path/to/directory'
-        ''
-        '[General]'
-        'OutputDirectory=./output_directory'
-        'MetaDirectory=./meta'
-        ''
-        '[Tools]'
-        '; All three paths are mandatory.'
-        'Extractor=./extractor.exe'
-        'PackerOld=./scs_packer.exe'
-        'PackerNew=./scs_packer.new.exe'
+        '; Remove ";" to enable merge order once configured (required)',
+        ';[MergeOrder]',
+        ';1=path/to/directory',
+        ';2=./relative/path/to/directory',
+        '',
+        '[General]',
+        'OutputDirectory=./output_directory',
+        'MetaDirectory=./meta',
+        'PackAfterMerge=true',
+        '',
+        '[Tools]',
+        '; All three paths are mandatory.',
+        'Extractor=./extractor.exe',
+        'PackerOld=./scs_packer_old.exe',
+        'PackerNew=./scs_packer_new.exe',
+        '',
+        '[Logging]',
+        'Enable=true',
+        'LogFile=./merge.log',
+        '',
+        '[OptimizeModPackage]',
+        'Enable=false',
+        'Path=./Optimize-ModPackage.ps1'
     ) -Join "`n"
 
     [IO.File]::WriteAllText($MergeSettings, $SettingsContent, $Utf8)
@@ -319,34 +329,48 @@ If ([String]::IsNullOrWhiteSpace($IniConfig.Tools.Extractor)) {Throw 'Extractor 
 If ([String]::IsNullOrWhiteSpace($IniConfig.Tools.PackerOld)) {Throw 'Old Packer is not defined in the Tools section.'}
 If ([String]::IsNullOrWhiteSpace($IniConfig.Tools.PackerNew)) {Throw 'New Packer is not defined in the Tools section.'}
 
-[String[]]$OrderKeys   = $IniConfig.MergeOrder.PSObject.Properties.Name
-[String]$OutputSetting = $IniConfig.General.OutputDirectory
-[String]$MetaSetting   = $IniConfig.General.MetaDirectory
+[String[]]$OrderKeys    = $IniConfig.MergeOrder.PSObject.Properties.Name
+[String]$OutputSetting  = $IniConfig.General.OutputDirectory
+[String]$MetaSetting    = $IniConfig.General.MetaDirectory
+[String]$PackSetting    = $IniConfig.General.PackAfterMerge
+[String]$OmpSetting     = $IniConfig.OptimizeModPackage.Enable
+[String]$OmpPathSetting = $IniConfig.OptimizeModPackage.Path
 
 If ($OrderKeys.Count -eq 0)                       {Throw 'Merge order is empty in the merge settings.'}
 If ([String]::IsNullOrWhiteSpace($OutputSetting)) {Throw 'Output directory is not defined in the merge settings.'}
 If ([String]::IsNullOrWhiteSpace($MetaSetting))   {Throw 'Meta directory is not defined in the merge settings.'}
+If ([String]::IsNullOrWhiteSpace($PackSetting))   {Throw 'Pack after merge setting is not defined in the merge settings.'}
+
+If ($Null -ne $IniConfig.OptimizeModPackage) {
+    If ([String]::IsNullOrWhiteSpace($OmpSetting))     {Throw 'OptimizeModPackage enable setting is not defined in the merge settings.'}
+    If ([String]::IsNullOrWhiteSpace($OmpPathSetting)) {Throw 'OptimizeModPackage path is not defined in the merge settings.'}
+}
 
 Write-Log 'Merge settings validated successfully.'
 
 #######################################
-# Resolve and validate paths
+# Resolve and validate values
 #######################################
 
-Write-Log 'Resolving and validating paths...'
+Write-Log 'Resolving and validating values...'
 
 [IO.FileInfo]$Extractor        = Resolve-MergePath -Path $IniConfig.Tools.Extractor -Type File
 [IO.FileInfo]$PackerOld        = Resolve-MergePath -Path $IniConfig.Tools.PackerOld -Type File
 [IO.FileInfo]$PackerNew        = Resolve-MergePath -Path $IniConfig.Tools.PackerNew -Type File
+[IO.FileInfo]$OmpPath          = Resolve-MergePath -Path $IniConfig.OptimizeModPackage.Path -Type File
 [IO.DirectoryInfo]$MergeFolder = Resolve-MergePath -Path $OutputSetting -Type Directory
 [IO.DirectoryInfo]$MetaFolder  = Resolve-MergePath -Path $MetaSetting -Type Directory
+
+[Bool]$EnablePacking = [Bool]::Parse($PackSetting)
+[Bool]$EnableOmp     = [Bool]::Parse($OmpSetting)
 
 If (-Not $Extractor.Exists)  {Throw "Extractor not found at '$Extractor'."}
 If (-Not $PackerOld.Exists)  {Throw "Old Packer not found at '$PackerOld'."}
 If (-Not $PackerNew.Exists)  {Throw "New Packer not found at '$PackerNew'."}
+If (-Not $OmpPath.Exists)    {If ($EnableOmp) {Throw "Optimize-ModPackage script not found at '$OmpPath'."}}
 If (-Not $MetaFolder.Exists) {Throw "Meta directory '$MetaFolder' does not exist."}
 
-Write-Log 'Paths resolved and validated successfully.'
+Write-Log 'Values resolved and validated successfully.'
 
 #######################################
 # Build merge order while allowing package extraction
@@ -597,42 +621,79 @@ ForEach ($Item in $MetaFolder.EnumerateFileSystemInfos('*', [IO.SearchOption]::A
 Write-Log "Meta files merged successfully."
 
 #######################################
+# Optimization
+#######################################
+
+If ($EnableOmp) {
+    Write-Host "`nOptimizing merged files..."
+    Write-Log "Importing optimization script for '$MergeFolder'..."
+
+    . $OmpPath
+
+    Write-Log "Script imported successfully."
+    Write-Log "Executing 'Optimize-ModPackage -Path $MergeFolder -ScrubComments'..."
+
+    [Management.Automation.ActionPreference]$_ProgressPreference = $ProgressPreference
+
+    [IO.File]::AppendAllText($LogFile, "`n--- START Optimize-ModPackage output ---`n")
+
+    # Optimize-ModPackage output redirection:
+    # Streams 1, 4, 5 and 6 (Success, Verbose, Debug and Information) are all redirected to $Null.
+    # If logging is enabled, only streams 2 and 3 (Error and Warning) are captured and redirected to the log.
+    # If logging is disabled, all streams are redirected to $Null.
+    # Stream 7 (Progress) is suppressed by setting $ProgressPreference to 'SilentlyContinue'.
+    $ProgressPreference = 'SilentlyContinue'
+
+    If ($LogEnabled) {$(Optimize-ModPackage -Path $MergeFolder -ScrubComments > $Null) 2>&1 3>&1 4>$Null 5>$Null 6>$Null >> $LogFile}
+    Else             {Optimize-ModPackage -Path $MergeFolder -ScrubComments *>$Null}
+
+    $ProgressPreference = $_ProgressPreference
+
+    [IO.File]::AppendAllText($LogFile, "`n--- END Optimize-ModPackage output ---`n")
+
+    Write-Log 'Optimize-ModPackage executed successfully.'
+}
+Else {Write-Log 'Optimization skipped.'}
+
+#######################################
 # Pack merged files
 #######################################
 
-Write-Host "`nPacking..."
-Write-Log "Packing '$MergeFolder'..."
+If ($EnablePacking) {
+    Write-Host "`nPacking..."
+    Write-Log "Packing '$MergeFolder'..."
 
-[IO.FileInfo]$MergedPackage = [IO.FileInfo]::New("$($MergeFolder.FullName.TrimEnd('\', '/')).scs")
-If ($MergedPackage.Exists) {[IO.File]::Delete($MergedPackage)}
+    [IO.FileInfo]$MergedPackage = [IO.FileInfo]::New("$($MergeFolder.FullName.TrimEnd('\', '/')).scs")
+    If ($MergedPackage.Exists) {[IO.File]::Delete($MergedPackage)}
 
-Write-Host "   Creating package: $($MergedPackage.Name)"
-Write-Log "    Package name: '$MergedPackage'"
+    Write-Host "   Creating package: $($MergedPackage.Name)"
+    Write-Log "    Package name: '$MergedPackage'"
 
-[Hashtable]$ToolSplat = @{
-    Executable = $PackerNew
-    Arguments  = @('create', $MergedPackage, '-root', $MergeFolder)
-}
-
-Write-Log "    Invoking: $($ToolSplat['Executable']) $($ToolSplat['Arguments'] -Join ' ')"
-
-Try {Invoke-NativeTool @ToolSplat}
-Catch {
-    Write-Host -ForegroundColor Red "   Failed to pack '$($MergedPackage.Name)' using $($PackerNew.Name)."
-    Write-Host -ForegroundColor Yellow "   Retrying with $($PackerOld.Name)..."
-    Write-Log "    Failed to pack '$($MergedPackage.Name)' using $($PackerNew.Name). Retrying with $($PackerOld.Name)..."
-
-    $ToolSplat['Executable'] = $PackerOld
+    [Hashtable]$ToolSplat = @{
+        Executable = $PackerNew
+        Arguments  = @('create', $MergedPackage, '-root', $MergeFolder)
+    }
 
     Write-Log "    Invoking: $($ToolSplat['Executable']) $($ToolSplat['Arguments'] -Join ' ')"
-    Invoke-NativeTool @ToolSplat
+
+    Try {Invoke-NativeTool @ToolSplat}
+    Catch {
+        Write-Host -ForegroundColor Red "   Failed to pack '$($MergedPackage.Name)' using $($PackerNew.Name)."
+        Write-Host -ForegroundColor Yellow "   Retrying with $($PackerOld.Name)..."
+        Write-Log "    Failed to pack '$($MergedPackage.Name)' using $($PackerNew.Name). Retrying with $($PackerOld.Name)..."
+
+        $ToolSplat['Executable'] = $PackerOld
+
+        Write-Log "    Invoking: $($ToolSplat['Executable']) $($ToolSplat['Arguments'] -Join ' ')"
+        Invoke-NativeTool @ToolSplat
+    }
+
+    $MergedPackage.Refresh()
+    If (-Not $MergedPackage.Exists -Or $MergedPackage.Length -le 0) {Throw "Packing did not create a valid package at '$MergedPackage'."}
+
+    Write-Host -ForegroundColor Green '   Success.'
+    Write-Log "Packing completed: '$MergeFolder' > '$MergedPackage'."
 }
-
-$MergedPackage.Refresh()
-If (-Not $MergedPackage.Exists -Or $MergedPackage.Length -le 0) {Throw "Packing did not create a valid package at '$MergedPackage'."}
-
-Write-Host -ForegroundColor Green '   Success.'
-Write-Log "Packing completed: '$MergeFolder' > '$MergedPackage'."
 
 Write-Host -ForegroundColor Green 'Done!'
 Write-Log "Merge-ModPackage completed successfully."

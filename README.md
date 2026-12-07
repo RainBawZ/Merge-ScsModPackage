@@ -5,17 +5,17 @@
 ## Requirements
 
 - PowerShell 7.1 or later.
-- The extractor and both SCS packer executables configured in `merge_settings.ini`.
+- The extractor and both SCS packer executables configured in `settings.ini`.
 - A valid optimization script and command in the `[Optimization]` section.
 - Source directories or packages, plus an existing metadata directory.
 
 ### Companion executables
 
-The three companion executables are **not included** and must be downloaded separately. Save them in this folder using the configured filenames, or update their paths in `merge_settings.ini`.
+The three companion executables are **not included** and must be downloaded separately. Save them in this folder using the configured filenames, or update their paths in `settings.ini`.
 
-- `extractor.exe` - [**Extractor** by **sk-zk**](https://github.com/sk-zk/Extractor).
-- `scs_packer.new.exe` - [**SCS Packer v1.55** (latest)](https://download.eurotrucksimulator2.com/scs_packer_1_55.zip).
-- `scs_packer.old.exe` - [**SCS Packer v1.50** (Older, less "strict" version, retained as a fallback)](https://download.eurotrucksimulator2.com/scs_packer_1_50.zip).
+- ### `extractor.exe` - [**Extractor** by **sk-zk**](https://github.com/sk-zk/Extractor).
+- ### `scs_packer_new.exe` - [**SCS Packer v1.55** (latest)](https://download.eurotrucksimulator2.com/scs_packer_1_55.zip).
+- ### `scs_packer_old.exe` - [**SCS Packer v1.50** (Older, less "strict" version, retained as a fallback)](https://download.eurotrucksimulator2.com/scs_packer_1_50.zip).
 
 The newer SCS Packer enforces stricter file-metadata requirements. If it cannot package the merged files, the script retries with the older packer, which may accept files the newer version rejects.
 
@@ -27,47 +27,51 @@ pwsh -NoProfile -File .\Merge-ScsModPackage.ps1
 
 \- Or dot-source it within an existing session:
 
-```
+```powershell
 . .\Merge-ScsModPackage.ps1
 ```
 
-The script reads `merge_settings.ini` from its own folder. If the file is missing, it creates a starter configuration and exits; edit the file and run the script again.
+The script reads `settings.ini` from its own folder. If the file is missing, it creates a starter configuration and exits; edit the file and run the script again.
 
 ## Configuration
 
 Paths may be absolute or relative. Relative paths for source entries, output and metadata directories, tools, and the log file are resolved relative to the script folder.
 
 ```ini
-[General]
-OutputDirectory=./output
-MetaDirectory=./meta
-
 [MergeOrder]
-1=./sources/base
-2=./sources/addon.scs
+1=path/to/directory
+2=./relative/path/to/directory
+
+[General]
+OutputDirectory=./output_directory
+MetaDirectory=./meta
+PackAfterMerge=true
 
 [Tools]
+; All three paths are mandatory.
 Extractor=./extractor.exe
-PackerOld=./scs_packer.old.exe
-PackerNew=./scs_packer.new.exe
+PackerOld=./scs_packer_old.exe
+PackerNew=./scs_packer_new.exe
 
 [Logging]
 Enable=true
-LogFile=./../merge.log
+LogFile=./merge.log
 
-[Optimization]
-Enable=true
-Script=path/to/optimization-script
-Command=Optimization-Command -Path '{0}'
+[OptimizeModPackage]
+Enable=false
+Path=./Optimize-ModPackage.ps1
 ```
 
 Required settings are:
 
 - `[MergeOrder]`: At least one ordered entry. Keys must be unique non-negative integers (the script accepts values up to 65535); entries are processed numerically, not by their textual order in the file. Values can be directories or `.scs` packages. If a directory does not exist, the script also checks for a package at that path with `.scs` appended.
-- `[General]`: `OutputDirectory` and `MetaDirectory`. The metadata directory must already exist; the output directory is created if needed.
+- `[General]`: `OutputDirectory`, `MetaDirectory` and `PackAfterMerge`. The metadata directory must already exist; the output directory is created if needed. `PackAfterMerge` must be `true`, `false`, `1`, or `0`.
 - `[Tools]`: `Extractor`, `PackerOld`, and `PackerNew`; all three files must exist.
-- `[Logging]`: `Enable` must be `true`, `false`, `1`, or `0`, and `LogFile` must be set. When logging is enabled, each run replaces the previous log.
-- `[Optimization]`: The optimization script and command used after merging. The script dot-sources `Script` and passes `Command` to PowerShell's call operator after replacing `{0}` with the output-directory path. Although the example contains `Enable`, the current script does not check this key: it always performs both steps.
+
+Optional settings are:
+
+- `[Logging]`: If section is present, `Enable` must be `true`, `false`, `1`, or `0`, and `LogFile` must be set. When logging is enabled, each run replaces the previous log.
+- `[OptimizeModPackage]`: If section is present, `Enable` must be `true`, `false`, `1`, or `0`, and `Path` must be set. The script overrides `Enable` and forces `false` if `Path` does not exist. If `Enable` parses as `$True` and `Path` exists, the script dot-sources `Path` to import the function, then executes `Optimize-ModPackage -ScrubComments` on the output-directory path.
 
 The INI parser accepts blank lines and lines beginning with `;` or `#` as comments. Sections and keys must not be duplicated, and keys must appear after a section header.
 

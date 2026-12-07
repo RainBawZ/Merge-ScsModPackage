@@ -6,8 +6,8 @@
 
 - PowerShell 7.2 or later.
 - .NET 6
-- The extractor and both SCS packer executables configured in `settings.ini`.
-- A valid optimization script and command in the `[Optimization]` section.
+- The extractor and both SCS packer executables configured in `settings.ini` (See **Companion executables** below).
+- [Optimize-ModPackage](https://github.com/RainBawZ/Optimize-ModPackage) (if enabling `[Optimization]` section).
 - Source directories or packages, plus an existing metadata directory.
 
 ### Companion executables

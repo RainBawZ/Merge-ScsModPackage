@@ -254,7 +254,7 @@ Trap {
 [Collections.Generic.List[String]]$LogMessages = @()
 [Text.Encoding]$Utf8                           = [Text.UTF8Encoding]::New($False)
 
-[IO.FileInfo]$MergeSettings = [IO.Path]::Combine($PSScriptRoot, 'merge_settings.ini')
+[IO.FileInfo]$MergeSettings = [IO.Path]::Combine($PSScriptRoot, 'settings.ini')
 
 If (-Not $MergeSettings.Exists) {
     [String]$SettingsContent = @(

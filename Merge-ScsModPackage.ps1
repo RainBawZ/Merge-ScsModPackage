@@ -618,8 +618,8 @@ Write-Log "    Invoking: $($ToolSplat['Executable']) $($ToolSplat['Arguments'] -
 
 Try {Invoke-NativeTool @ToolSplat}
 Catch {
-    Write-Host -ForegroundColor Red "Failed to pack '$($MergedPackage.Name)' using $($PackerNew.Name)."
-    Write-Host -ForegroundColor Yellow "Retrying with $($PackerOld.Name)..."
+    Write-Host -ForegroundColor Red "   Failed to pack '$($MergedPackage.Name)' using $($PackerNew.Name)."
+    Write-Host -ForegroundColor Yellow "   Retrying with $($PackerOld.Name)..."
     Write-Log "    Failed to pack '$($MergedPackage.Name)' using $($PackerNew.Name). Retrying with $($PackerOld.Name)..."
 
     $ToolSplat['Executable'] = $PackerOld

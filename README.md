@@ -19,10 +19,6 @@ The three companion executables are **not included** and must be downloaded sepa
 
 The newer SCS Packer enforces stricter file-metadata requirements. If it cannot package the merged files, the script retries with the older packer, which may accept files the newer version rejects.
 
-## Important
-
-**The configured output directory is emptied recursively at the start of every run.** Do not point it at a folder containing files you want to keep. If a package source is configured, its extraction folder beside the script is also cleared before extraction.
-
 ## Usage
 
 Run the script from PowerShell:
@@ -42,6 +38,10 @@ The script prints progress and errors to the console. With logging enabled, it w
 Reparse points (such as symbolic links) encountered while traversing sources or metadata are skipped. The output, metadata, and source directories must not overlap.
 
 The script reads `settings.ini` from its own folder. If the file is missing, it creates a starter configuration and exits; edit the file and run the script again.
+
+## **Important**
+
+**The configured output directory is emptied recursively at the start of every run.** Do not point it at a folder **containing files you want to keep**. If a **package source** is configured, its **extraction folder** beside the script is **also cleared before extraction**.
 
 ## Configuration
 

@@ -1,11 +1,10 @@
 # Merge-ScsModPackage
 
-`Merge-ScsModPackage.ps1` merges source directories and/or SCS mod packages into a common directory, adds the configured metadata files (e.g. `manifest.sii`, `thumb.jpg`, `desc.txt`), optionally executes **`Optimize-ModPackage`** ([separate utility. Click here for repository](https://github.com/RainBawZ/Optimize-ModPackage)), before finally packing the common directory into a `.scs` HashFS v2 mod package.
+`Merge-ScsModPackage.ps1` merges source directories and/or SCS mod packages into a common directory, adds the configured metadata files (e.g. `manifest.sii`, `thumb.jpg`, `desc.txt`), optionally executes **`Optimize-ModPackage`** ([Standalone utility. Click here for repository](https://github.com/RainBawZ/Optimize-ModPackage)), before finally packing the common directory into a `.scs` HashFS v2 mod package.
 
 ## Requirements
 
-- PowerShell 7.2 or later.
-- .NET 6
+- PowerShell 7.2 and .NET 6 or later.
 - The extractor and both SCS packer executables configured in `settings.ini` (See **Companion executables** below).
 - [Optimize-ModPackage](https://github.com/RainBawZ/Optimize-ModPackage) (if enabling `[Optimization]` section).
 - Source directories or packages, plus an existing metadata directory.
@@ -20,6 +19,12 @@ The three companion executables are **not included** and must be downloaded sepa
 
 The newer SCS Packer enforces stricter file-metadata requirements. If it cannot package the merged files, the script retries with the older packer, which may accept files the newer version rejects.
 
+## Important
+
+**The configured output directory is emptied recursively at the start of every run.** Do not point it at a folder containing files you want to keep. If a package source is configured, its extraction folder beside the script is also cleared before extraction.
+
+## Usage
+
 Run the script from PowerShell:
 
 ```powershell
@@ -31,6 +36,10 @@ pwsh -NoProfile -File .\Merge-ScsModPackage.ps1
 ```powershell
 . .\Merge-ScsModPackage.ps1
 ```
+
+The script prints progress and errors to the console. With logging enabled, it writes a fresh timestamped log to `LogFile`.
+
+Reparse points (such as symbolic links) encountered while traversing sources or metadata are skipped. The output, metadata, and source directories must not overlap.
 
 The script reads `settings.ini` from its own folder. If the file is missing, it creates a starter configuration and exits; edit the file and run the script again.
 
@@ -83,11 +92,3 @@ The INI parser accepts blank lines and lines beginning with `;` or `#` as commen
 3. Source files are copied with later sources overwriting earlier files at the same relative path. Source `.jpg` and `.txt` files and files named `manifest.sii` are skipped as metadata.
 4. The contents of `MetaDirectory` are copied last, so metadata files can overwrite files from any source.
 5. The optimization step runs, then the merged directory is packed to a sibling file named `<OutputDirectory>.scs`. The new packer is tried first; the old packer is used if packing fails.
-
-Reparse points (such as symbolic links) encountered while traversing sources or metadata are skipped. The output, metadata, and source directories must not overlap.
-
-## Important
-
-**The configured output directory is emptied recursively at the start of every run.** Do not point it at a folder containing files you want to keep. If a package source is configured, its extraction folder beside the script is also cleared before extraction.
-
-The script prints progress and errors to the console. With logging enabled, it writes a fresh timestamped log to `LogFile`.

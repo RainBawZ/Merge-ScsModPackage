@@ -1,10 +1,11 @@
 # Merge-ScsModPackage
 
-`Merge-ScsModPackage.ps1` merges source directories and/or SCS mod packages into a common directory, adds the configured metadata files (e.g. `manifest.sii`, `thumb.jpg`, `desc.txt`), optionally executes **`Optimize-ModPackage`** ([separate utility](https://github.com/RainBawZ/Optimize-ModPackage)), before finally packing the common directory into a `.scs` HashFS v2 mod package.
+`Merge-ScsModPackage.ps1` merges source directories and/or SCS mod packages into a common directory, adds the configured metadata files (e.g. `manifest.sii`, `thumb.jpg`, `desc.txt`), optionally executes **`Optimize-ModPackage`** ([separate utility. Click here for repository](https://github.com/RainBawZ/Optimize-ModPackage)), before finally packing the common directory into a `.scs` HashFS v2 mod package.
 
 ## Requirements
 
-- PowerShell 7.1 or later.
+- PowerShell 7.2 or later.
+- .NET 6
 - The extractor and both SCS packer executables configured in `settings.ini`.
 - A valid optimization script and command in the `[Optimization]` section.
 - Source directories or packages, plus an existing metadata directory.

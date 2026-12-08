@@ -1,6 +1,6 @@
 # Merge-ScsModPackage
 
-`Merge-ScsModPackage.ps1` merges source directories and/or SCS mod packages into a common directory, adds the configured metadata files (e.g. `manifest.sii`, `thumb.jpg`, `desc.txt`), optionally executes **`Optimize-ModPackage`** ([Standalone utility. Click here for repository](https://github.com/RainBawZ/Optimize-ModPackage)), before finally packing the common directory into a `.scs` HashFS v2 mod package.
+`Merge-ScsModPackage.ps1` merges source directories and/or SCS mod packages into a common directory, adds the configured metadata files (e.g. `manifest.sii`, `thumb.jpg`, `desc.txt`), optionally invokes [Optimize-ModPackage (Standalone utility)](https://github.com/RainBawZ/Optimize-ModPackage), before finally packing the common directory into a `.scs` HashFS v2 mod package.
 
 ## Requirements
 
@@ -11,7 +11,12 @@
 
 ### Companion executables
 
-The three companion executables are **not included** and must be downloaded separately. Save them in this folder using the configured filenames, or update their paths in `settings.ini`.
+The three companion executables are **not included** in this repository and must be downloaded manually using the URLs further below, or through the included `Get-Executables`-script:
+```powershell
+pwsh -File .\Get-Executables.ps1
+```
+
+If downloading manually, save them in this folder using the configured filenames, or update their paths in `settings.ini`.
 
 - ### `extractor.exe` - [**Extractor** by **sk-zk**](https://github.com/sk-zk/Extractor).
 - ### `scs_packer_new.exe` - [**SCS Packer v1.55** (latest)](https://download.eurotrucksimulator2.com/scs_packer_1_55.zip).
@@ -24,7 +29,7 @@ The newer SCS Packer enforces stricter file-metadata requirements. If it cannot 
 Run the script from PowerShell:
 
 ```powershell
-pwsh -NoProfile -File .\Merge-ScsModPackage.ps1
+pwsh -File .\Merge-ScsModPackage.ps1
 ```
 
 \- Or dot-source it within an existing session:

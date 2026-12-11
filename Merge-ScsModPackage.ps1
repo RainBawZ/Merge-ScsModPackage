@@ -1,5 +1,6 @@
 Function Resolve-MergePath {
     [CmdletBinding()]
+    [OutputType([IO.FileInfo], [IO.DirectoryInfo])]
 
     Param (
         [Parameter(Mandatory)]
@@ -11,11 +12,9 @@ Function Resolve-MergePath {
     )
 
     [String]$Resolved = $Path.Trim().Trim('"')
-
     If ([String]::IsNullOrWhiteSpace($Resolved)) {Throw "A $($Type.ToLower()) path cannot be empty."}
 
     $Resolved = ([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, $Resolved)), [IO.Path]::GetFullPath($Resolved))[[IO.Path]::IsPathRooted($Resolved)]
-
     If ($Type -eq 'File') {Return [IO.FileInfo]::New($Resolved)}
 
     Return [IO.DirectoryInfo]::New($Resolved)
@@ -23,6 +22,7 @@ Function Resolve-MergePath {
 
 Function Get-PackageFormat {
     [CmdletBinding()]
+    [OutputType([String])]
 
     Param (
         [Parameter(Mandatory)]
@@ -31,6 +31,9 @@ Function Get-PackageFormat {
     )
 
     Function ConvertTo-EscapedByteString {
+        [CmdletBinding()]
+        [OutputType([String])]
+        
         Param (
             [Parameter(Mandatory, Position = 0)]
             [Byte[]]$Bytes
@@ -58,7 +61,7 @@ Function Get-PackageFormat {
         Return $Builder.ToString()
     }
 
-    [Byte[]]$Bytes                 = [Byte[]]::New(4)
+    [Byte[]]$Bytes = [Byte[]]::New(4)
     [IO.FileStreamOptions]$Options = @{
         Mode       = [IO.FileMode]::Open
         Access     = [IO.FileAccess]::Read
@@ -85,17 +88,19 @@ Function Get-PackageFormat {
             Default {
                 [String]$WarningMessage = "Unknown package header '{1}' in '{0}' (Hex: '{2}'; Bytes: {3})"
                 [String]$HeaderText     = ConvertTo-EscapedByteString $Bytes
+                
                 Write-Warning -Message ($WarningMessage -f $Path, $HeaderText, $_, ($Bytes -Join ', '))
                 Return
             }
         }
     }
     Catch   {Throw "Failed to read package header from '$Path': $($_.Exception.Message)"}
-    Finally {If ($Null -ne $Stream) {$Stream.Dispose()}}
+    Finally {If ($Stream) {$Stream.Dispose()}}
 }
 
 Function Import-IniConfig {
     [CmdletBinding()]
+    [OutputPath([PSCustomObject])]
 
     Param (
         [Parameter(Mandatory)]
@@ -103,11 +108,12 @@ Function Import-IniConfig {
         [IO.FileInfo]$Path
     )
 
-    [PSCustomObject]$Ini                           = [PSCustomObject]@{}
-    [PSCustomObject]$CurrentSection                = $Null
-    [String]$SectionName                           = $Null
+    [PSCustomObject]$Ini     = [PSCustomObject]@{}
+    [PSCustomObject]$Section = $Null
+    [String]$SectionName     = $Null
+    [Int]$LineNumber         = 0
+
     [Collections.Generic.HashSet[String]]$Sections = [Collections.Generic.HashSet[String]]::New([StringComparer]::OrdinalIgnoreCase)
-    [Int]$LineNumber                               = 0
 
     ForEach ($Line in [IO.File]::ReadAllLines($Path)) {
         $LineNumber++
@@ -120,33 +126,32 @@ Function Import-IniConfig {
             If ([String]::IsNullOrWhiteSpace($SectionName)) {Throw "Invalid empty section in '$Path' at line $LineNumber."}
             If (-Not $Sections.Add($SectionName))           {Throw "Duplicate INI section '$SectionName' in '$Path' at line $LineNumber."}
 
-            $CurrentSection = [PSCustomObject]@{}
-            $Ini | Add-Member -MemberType NoteProperty -Name $SectionName -Value $CurrentSection -Force
+            $Section = [PSCustomObject]@{}
+            $Ini | Add-Member -MemberType NoteProperty -Name $SectionName -Value $Section -Force
             Continue
         }
 
         If ($Trimmed -match '^([^=]+?)\s*=\s*(.*)$') {
-            If ($Null -eq $CurrentSection) {Throw "INI key '$($Matches[1].Trim())' appears before a section in '$Path' at line $LineNumber."}
+            If ($Null -eq $Section) {Throw "INI key '$($Matches[1].Trim())' appears before a section in '$Path' at line $LineNumber."}
 
             [String]$Key   = $Matches[1].Trim()
             [String]$Value = $Matches[2].Trim()
             If ([String]::IsNullOrWhiteSpace($Key)) {Throw "Invalid empty INI key in '$Path' at line $LineNumber."}
 
-            [String[]]$Existing = $CurrentSection.PSObject.Properties.Name | Where-Object {$_ -ieq $Key}
+            [String[]]$Existing = $Section.PSObject.Properties.Name | Where-Object {$_ -ieq $Key}
             If ($Existing.Count -gt 0) {Throw "Duplicate INI key '$Key' in section '$SectionName' at line $LineNumber."}
 
-            $CurrentSection | Add-Member -MemberType NoteProperty -Name $Key -Value $Value
+            $Section | Add-Member -MemberType NoteProperty -Name $Key -Value $Value
             Continue
         }
-
         Throw "Malformed INI line in '$Path' at line ${LineNumber}: '$Line'."
     }
-
     Return $Ini
 }
 
 Function Invoke-NativeTool {
     [CmdletBinding()]
+    [OutputType([Void])]
 
     Param (
         [Parameter(Mandatory, Position = 0)]
@@ -168,16 +173,14 @@ Function Invoke-NativeTool {
     [Int]$ExitCode    = $LASTEXITCODE
 
     If ($ExitCode -ne 0) {
-        [String]$Details = (($Output | ForEach-Object {$_.ToString()}) -Join "`n   ").Trim()
-
+        [String]$Details = (($Output -As [String[]]) -Join "`n   ").Trim()
         If (-Not [String]::IsNullOrWhiteSpace($Details)) {Throw "$FailureMessage`nTool output:`n   $Details"}
-
-        Throw "$FailureMessage (Code $ExitCode)."
+        Else                                             {Throw "$FailureMessage (Code $ExitCode)."}
     }
 }
 
 Function Clear-MergeDirectory {
-
+    [CmdletBinding()]
     Param (
         [Parameter(Mandatory)]
         [IO.DirectoryInfo]$Directory
@@ -200,6 +203,9 @@ Function Clear-MergeDirectory {
 }
 
 Function Test-DirectoryOverlap {
+    [CmdletBinding()]
+    [OutputType([Bool])]
+    
     Param (
         [Parameter(Mandatory)][IO.DirectoryInfo]$First,
         [Parameter(Mandatory)][IO.DirectoryInfo]$Second
@@ -215,6 +221,7 @@ Function Test-DirectoryOverlap {
 
 Function Write-Log {
     [CmdletBinding()]
+    [
     Param (
         [Parameter(Mandatory)]
         [String]$Message,
@@ -253,7 +260,7 @@ Trap {
 #######################################
 
 [Collections.Generic.List[String]]$LogMessages = @()
-[Text.Encoding]$Utf8                           = [Text.UTF8Encoding]::New($False)
+[Text.Encoding]$Utf8 = [Text.UTF8Encoding]::New($False)
 
 [IO.FileInfo]$MergeSettings = [IO.Path]::Combine($PSScriptRoot, 'settings.ini')
 
@@ -297,9 +304,9 @@ Write-Log "Loading merge settings from '$MergeSettings'..."
 [PSCustomObject]$IniConfig = Import-IniConfig -Path $MergeSettings
 Write-Log 'Merge settings loaded successfully.'
 
-#######################################
+########################################
 # Validate required sections and settings
-#######################################
+########################################
 
 Write-Log "Validating merge settings..."
 
